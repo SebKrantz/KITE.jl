@@ -100,6 +100,24 @@ closed KITE suite implements many more models).
 
 ## Fixed
 
+* **Shocks that enter only through income were not solved.** The inner expenditure loop
+  tested convergence on gross output after its first pass, but output is computed from
+  expenditure and expenditure from the *previous* income iterate, so a change in the trade
+  balance `D′` or a transfer `T′` had not yet reached output when the test ran, and the loop
+  stopped with income inconsistent with it. Separately, the trade-balance rule was applied only
+  at the end of each outer iteration, so the first pass always ran on the baseline balance.
+  Together these made `trade_balance_rule = :zero` without a policy change "converge" in one
+  iteration with every wage at one and the imbalances still in the income identity. The rule is
+  now applied before the first pass and the inner loop always takes a second pass. Tariff and
+  trade-cost scenarios under the default `:fixed` rule are unaffected — there the first pass
+  moves output through the trade shares, and results on the 196 × 133 baseline agree with the
+  previous solver to solver tolerance.
+
+  The "autarky limit" test had been passing because of this: under `:fixed` a deficit country
+  must still import its deficit, so own-trade shares tend to `1 − D/X`, not to one, and the
+  solution the old solver returned missed the trade-balance identity by 99%. The test now runs
+  under `:zero` and measures the loss against the balanced-trade equilibrium.
+
 * **The convergence criterion missed shocks that move prices but not wages.** The outer loop
   measured only the wage change `ŵ`, following the R implementation. A shock that is symmetric
   across countries leaves `ŵ` at its fixed point from the very first iteration while prices are
