@@ -206,6 +206,27 @@ const FIXTURE = joinpath(@__DIR__, "fixtures", "toy_3x2")
         @test r.D′ ./ r.VA′ ≈ b.D ./ b.VA
     end
 
+    # A change that enters only through the income identity must still move the equilibrium.
+    # With imbalances in the baseline, `:zero` without any policy change is such a shock: it
+    # used to "converge" in one iteration with wages at one, because the rule was applied after
+    # the first expenditure block and the inner loop tested convergence before income fed back
+    # into output.
+    @testset "removing imbalances is not a no-op" begin
+        b = toy_baseline()
+        @test maximum(abs, b.D) > 0
+        r = update_equilibrium(CaliendoParro2015(), b; TIGHT..., trade_balance_rule = :zero)
+        @test r.converged
+        @test r.iterations > 1
+        @test all(==(0.0), r.D′)
+        @test maximum(abs, r.ŵ .- 1) > 1e-6
+        tr = tariff_revenue(r)[2]
+        @test r.I′ ≈ r.VA′ .+ tr rtol = 1e-8                    # income identity with D′ = 0
+        # the unchanged-balance benchmark is still reproduced exactly, in one outer iteration
+        r0 = update_equilibrium(CaliendoParro2015(), b; TIGHT..., trade_balance_rule = :fixed)
+        @test r0.iterations == 1
+        @test maximum(abs, r0.ŵ .- 1) < 1e-12
+    end
+
     @testset "inner solvers agree" begin
         b = toy_baseline()
         sc = Scenario(b); set_tariff!(sc, b, 1.25; from = "c2", to = "c1")
@@ -248,19 +269,27 @@ const FIXTURE = joinpath(@__DIR__, "fixtures", "toy_3x2")
         @test maximum(w[members]) - minimum(w[members]) < 1e-8
     end
 
+    # Autarky is attainable only with balanced trade. Under a fixed nominal balance a deficit
+    # country must still import its deficit however costly trade is, so its own-trade shares
+    # tend to 1 − D/X rather than to one, and the wage iteration has no finite limit. (This test
+    # used to run under `:fixed` and pass only because the inner loop stopped before income fed
+    # back into output: the "autarky" it found missed the trade-balance identity by 99%.) The
+    # welfare benchmark is accordingly the balanced-trade equilibrium, not the baseline.
     @testset "autarky limit" begin
         b = toy_baseline()
+        r0 = update_equilibrium(CaliendoParro2015(), b; TIGHT..., trade_balance_rule = :zero)
         sc = Scenario(b)
         for o in 1:b.N, d in 1:b.N
             o == d && continue
             set_ntb!(sc, b, 1e5; from = b.countries[o], to = b.countries[d])
         end
         r = update_equilibrium(CaliendoParro2015(), b, sc; verbose = 0, tolerance = 1e-10,
-                               max_iterations = 20_000)
+                               max_iterations = 20_000, trade_balance_rule = :zero)
+        @test r.converged
         for j in 1:b.J, d in 1:b.N
             @test r.π′[d, d, j] > 0.999
         end
-        @test all(welfare_change(r) .< 1.0)         # everyone loses from autarky
+        @test all(welfare_change(r) .< welfare_change(r0))   # everyone loses from autarky
     end
 
     @testset "symmetric world" begin

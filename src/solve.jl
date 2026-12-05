@@ -46,6 +46,13 @@ function update_equilibrium(model::KiteModel, b::KiteBaseline, sc::Scenario,
     ws = _Workspace(b, sc, _model_state(model, b, sc))
     num_index = _numeraire_index(b, settings.numeraire)
 
+    # Apply the trade-balance rule before the first pass. Inside the loop it runs only after the
+    # expenditure block, so without this the first outer iteration would solve expenditure on
+    # the *baseline* balance. Under `:zero` a scenario that changes no policy then leaves wages
+    # and prices at one and is declared converged after a single iteration, with the imbalances
+    # still in place. The workspace starts at VA′ = VA, so for the other rules this is a no-op.
+    _update_trade_balance!(ws, b, settings.trade_balance_rule)
+
     criterion = Inf
     inner_ok = true
     inner_total = 0
@@ -428,7 +435,11 @@ function _inner_expenditure!(model::KiteModel, ws::_Workspace, b::KiteBaseline, 
 
         crit = _criterion(ws.Y′, ws.Y_prev, settings.convergence)
         isfinite(crit) || break
-        if crit ≤ settings.inner_tolerance
+        # Output is computed from expenditure, and expenditure from the *previous* income iterate,
+        # so a change that enters through the income identity alone — the trade balance D′ or a
+        # transfer T′ — reaches Y′ only on the second pass. Testing convergence on the first pass
+        # would stop with Y′ untouched and income inconsistent with it.
+        if crit ≤ settings.inner_tolerance && it > 1
             converged = true
             break
         end
