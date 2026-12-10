@@ -238,6 +238,11 @@ function update_equilibrium(model::AntrasChor2018, g::GVCBaseline, sc::Scenario,
     ws = _ACWorkspace(g, sc)
     num_index = _numeraire_index(b, settings.numeraire)
 
+    # Apply the trade-balance rule before the first pass, as in solve.jl: inside the loop it runs
+    # only after the expenditure block, so the first outer iteration would otherwise solve on the
+    # baseline balance. The workspace starts at VA′ = VA, so for the other rules this is a no-op.
+    _ac_trade_balance!(ws, b, settings.trade_balance_rule)
+
     criterion = Inf
     inner_ok = true
     inner_total = 0
@@ -472,7 +477,10 @@ function _ac_inner!(ws::_ACWorkspace, b::KiteBaseline, settings::SolverSettings)
 
         crit = _criterion(ws.Y′, ws.Y_prev, settings.convergence)
         isfinite(crit) || break
-        if crit ≤ settings.inner_tolerance
+        # Y′ is built from F, and F from the *previous* income iterate, so a change that enters
+        # through the income identity alone (D′) reaches Y′ only on the second pass. See the note
+        # in solve.jl's inner loop.
+        if crit ≤ settings.inner_tolerance && it > 1
             converged = true
             break
         end

@@ -888,6 +888,20 @@ const FIXTURE = joinpath(@__DIR__, "fixtures", "toy_3x2")
             @test welfare_change(r_cp) ≈ welfare_change(r_ac) atol = 1e-12
         end
 
+        # The income-only shock of "removing imbalances is not a no-op", through the AC2018
+        # solver: it used to stop after one iteration with wages at one.
+        @testset "removing imbalances is not a no-op" begin
+            g = GVCBaseline(b)
+            r_cp = update_equilibrium(CaliendoParro2015(), b; TIGHT..., trade_balance_rule = :zero)
+            r_ac = update_equilibrium(AntrasChor2018(), g; TIGHT..., trade_balance_rule = :zero)
+            @test r_ac.converged
+            @test r_ac.iterations > 1
+            @test all(==(0.0), r_ac.D′)
+            @test maximum(abs, r_ac.ŵ .- 1) > 1e-6
+            @test r_cp.ŵ ≈ r_ac.ŵ atol = 1e-10
+            @test r_cp.Y′ ≈ r_ac.Y′ rtol = 1e-9
+        end
+
         # genuinely use-specific sourcing, deterministic
         πu = [b.π[o, d, j] * (1 + 0.6 * sin(o + 2k + 3j + d))
               for o in 1:N, d in 1:N, j in 1:J, k in 1:J]
