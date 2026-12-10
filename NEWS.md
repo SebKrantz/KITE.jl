@@ -118,6 +118,9 @@ closed KITE suite implements many more models).
   solution the old solver returned missed the trade-balance identity by 99%. The test now runs
   under `:zero` and measures the loss against the balanced-trade equilibrium.
 
+  `AntrasChor2018` runs its own solver loop and had the same two defects; it now gets the same
+  fix, and under `:zero` with use-independent sourcing it again reproduces `CaliendoParro2015`.
+
 * **The convergence criterion missed shocks that move prices but not wages.** The outer loop
   measured only the wage change `ŵ`, following the R implementation. A shock that is symmetric
   across countries leaves `ŵ` at its fixed point from the very first iteration while prices are
